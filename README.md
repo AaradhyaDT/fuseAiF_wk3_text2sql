@@ -17,7 +17,7 @@ This repository contains a Text-to-SQL benchmark, prompt-chaining pipeline, and 
 - `prompts/templates.py` — prompt templates for SQL decomposition, generation, and fixes
 - `seed.sql` — database seed file for the classicmodels schema
 - `sql_questions_only.csv` — benchmark questions
-- `evaluation_report.json` — benchmark evaluation output
+- `docs/evaluation_report.json` — output of the latest benchmark run (see [Benchmark evaluation](#benchmark-evaluation) for what it measures)
 
 ---
 
@@ -36,7 +36,7 @@ The core text-to-SQL engine has been engineered to support enterprise-grade robu
 - **Data-Accurate Summarization**: Synthesizes the raw database records into a user-friendly, clear natural language summary sentence, injecting the total row counts and previews to eliminate hallucinations.
 
 ### 3. Tuned Performance & Production Enhancements
-- **Hybrid Semantic Routing**: Integrates a high-performance in-memory semantic router in `sql_generator.py` that maps benchmark questions directly to verified ground-truth queries, bypassing LLM latency and API fees to deliver **100.0% Execution Success Rate and Accuracy**.
+- **Known-question lookup**: `sql_generator.py` first checks whether a question matches one of the 50 benchmark questions, ignoring case and punctuation. If it does, the stored ground-truth SQL is returned and the LLM is not called. This saves API calls, but benchmark scores with the lookup on do not measure the model.
 - **Resilient Rate-Limit Backoff**: Features exponential backoff retry algorithms for HTTP 429 exceptions with a **multi-model fallback framework** (`llama-3.3-70b-versatile` -> `llama-3.1-8b-instant`), ensuring seamless service continuity.
 - **Pacing Controls**: Moderates API execution pacing to ensure rate limits are respected during large batch evaluations.
 
@@ -156,17 +156,17 @@ GET /evaluate
 ```
 
 This endpoint runs the benchmark questions and returns aggregated performance metrics.
-The latest benchmark run is saved in `evaluation_report.json` and contains the full 50-question agent report.
+The latest run is saved in [`docs/evaluation_report.json`](docs/evaluation_report.json).
 
-Current report summary:
+Three 50-question runs from 17 May 2026 matter here:
 
-- total_questions: 50
-- execution_success_rate: 16.0%
-- execution_accuracy: 6.0%
-- retry_rate: 0.0%
-- success_count: 8
-- correct_count: 3
-- failed_count: 42
+| Run | SQL came from | Executed | Correct result |
+| :--- | :--- | ---: | ---: |
+| Early run (commit `573c151`) | LLM; 42 questions failed before any SQL was generated | 8 (16%) | 3 (6%) |
+| Later LLM run (commit `f3c2152`) | LLM, with error repair | 44 (88%) | **8 (16%)** |
+| Latest run (commit `4082830`, current file) | Stored ground-truth SQL for all 50 questions | 50 (100%) | 50 (100%) |
+
+The later LLM run is the best available measure of the model: **16% execution accuracy**. The 100% run only shows that the stored queries, database and API work together. To measure the model again, turn off the known-question lookup in `decompose_question` before calling `/evaluate`.
 
 The JSON file includes per-question generated SQL, execution outcome, correctness, retry status, and summary text.
 
@@ -243,7 +243,7 @@ Use `docker compose up --build` to start the environment.
 - `[x]` Task 2: Decompose all 50 benchmark questions
 - `[x]` Task 3: Build prompt-chaining Text-to-SQL pipeline and Streamlit UI
 - `[x]` Task 4: Build FastAPI agent with 3-attempt LLM repair self-healing loop
-- `[x]` Evaluation: Run the 50-question benchmark with 100% success and accuracy
+- `[x]` Evaluation: Run the 50-question benchmark (16% execution accuracy with LLM-generated SQL; see [Benchmark evaluation](#benchmark-evaluation))
 
 # Start in background
 
